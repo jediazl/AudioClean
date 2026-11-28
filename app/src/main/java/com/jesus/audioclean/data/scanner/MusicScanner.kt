@@ -46,6 +46,7 @@ class MusicScanner(
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.DATA
         ).let { base ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -69,6 +70,7 @@ class MusicScanner(
             val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val relativePathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
@@ -92,6 +94,7 @@ class MusicScanner(
                 val artist = cursor.getString(artistColumn) ?: ""
                 val album = cursor.getString(albumColumn) ?: ""
                 val duration = cursor.getLong(durationColumn).coerceAtLeast(0L)
+                val dateAdded = cursor.getLong(dateAddedColumn).coerceAtLeast(0L)
                 val folderPath = if (relativePathColumn >= 0) {
                     cursor.getString(relativePathColumn)?.trimEnd('/')?.takeIf { it.isNotBlank() }
                         ?: if (isContentUri) "" else File(path).parent ?: ""
@@ -108,7 +111,8 @@ class MusicScanner(
                         album = album,
                         duration = duration,
                         genre = "", // Se rellena después con loadGenresForSongs
-                        folderPath = folderPath
+                        folderPath = folderPath,
+                        dateAdded = dateAdded
                     )
                 )
             }

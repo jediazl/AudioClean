@@ -13,6 +13,7 @@ AudioClean es una aplicación de música que reproduce archivos locales del disp
 | Función | Descripción |
 |--------|-------------|
 | **Biblioteca musical** | Escaneo de canciones locales con vista por Pistas, Más escuchadas, Géneros, Carpetas y Favoritos |
+| **Orden** | Selector "Ordenar por" bajo las pestañas: Título (A-Z y Z-A), Artista, Álbum, Agregadas recientemente y Más escuchadas; la elección se guarda y se aplica a Pistas, Favoritos y dentro de cada género/carpeta (la pestaña "Más escuchadas" siempre clasifica por reproducciones) |
 | **Búsqueda** | Filtrado por título, artista, álbum o género en todas las pestañas |
 | **Renombrar título** | Título personalizado por canción desde el menú de cada pista (solo metadato local, el archivo no se modifica; se puede restablecer el original) |
 | **Cambiar género** | Género personalizado por canción, normalizado (espacios y mayúscula inicial) |

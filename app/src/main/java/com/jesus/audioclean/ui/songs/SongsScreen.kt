@@ -48,8 +48,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Tune
 import com.jesus.audioclean.ui.components.AudioFxDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.jesus.audioclean.data.model.SortOrder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -107,6 +110,8 @@ fun SongsScreen(
 ) {
     val songsUiState by songsViewModel.uiState.collectAsState()
     val searchQuery by songsViewModel.searchQuery.collectAsState()
+    val sortOrder by songsViewModel.sortOrder.collectAsState()
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     val playerState by playerViewModel.playerState.collectAsState()
     val allSongs = remember(songsUiState.songs) { songsUiState.songs.map { it.song } }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -488,6 +493,56 @@ fun SongsScreen(
                                 shape = RoundedCornerShape(14.dp)
                             )
                         }
+                }
+                // Selector de orden: ordena la biblioteca (Pistas, Favoritos
+                // y dentro de cada género/carpeta). La pestaña "Más
+                // escuchadas" siempre clasifica por reproducciones.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Ordenar por:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box {
+                        TextButton(onClick = { sortMenuExpanded = true }) {
+                            Icon(
+                                Icons.Default.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text(sortOrder.label)
+                        }
+                        DropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false }
+                        ) {
+                            SortOrder.entries.forEach { order ->
+                                DropdownMenuItem(
+                                    text = { Text(order.label) },
+                                    leadingIcon = if (order == sortOrder) {
+                                        {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        songsViewModel.setSortOrder(order)
+                                        sortMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

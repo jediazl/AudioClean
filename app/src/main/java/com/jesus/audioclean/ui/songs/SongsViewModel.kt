@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.jesus.audioclean.AudioCleanApplication
 import com.jesus.audioclean.data.model.FolderWithSongs
 import com.jesus.audioclean.data.model.SongWithMetadata
+import com.jesus.audioclean.data.model.SortOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,9 @@ class SongsViewModel(
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    /** Orden actual de la biblioteca (se guarda al cambiarlo). */
+    val sortOrder: StateFlow<SortOrder> = repository.sortOrder
 
     init {
         observeSongs()
@@ -123,6 +127,11 @@ class SongsViewModel(
     }
 
     fun refresh() = loadSongs()
+
+    /** Cambia el orden de la biblioteca y lo guarda para la próxima vez. */
+    fun setSortOrder(order: SortOrder) {
+        repository.setSortOrder(order)
+    }
 
     fun toggleFavorite(songWithMetadata: SongWithMetadata) {
         toggleFavorite(songWithMetadata.song.path)

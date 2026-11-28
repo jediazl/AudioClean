@@ -1,6 +1,8 @@
 package com.jesus.audioclean.data.repository
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jesus.audioclean.data.local.AppDatabase
 import com.jesus.audioclean.data.local.entity.SongMetadataEntity
@@ -14,6 +16,8 @@ import com.jesus.audioclean.data.util.SongSorting
 import com.jesus.audioclean.data.util.TitleNormalizer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -28,8 +32,17 @@ class MusicRepository(context: Context) {
     private val metadataDao = database.songMetadataDao()
     private val scanner = MusicScanner(context)
 
+    // La preferencia de orden se guarda en SharedPreferences (local, sin
+    // red): es un solo valor y no justifica una tabla ni DataStore.
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
     private val _allSongs = MutableStateFlow<List<Song>>(emptyList())
-    private val _sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
+    private val _sortOrder = MutableStateFlow(readSavedSortOrder())
+    val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
+
+    private fun readSavedSortOrder(): SortOrder =
+        SortOrder.fromNameOrDefault(prefs.getString(KEY_SORT_ORDER, null))
 
     /**
      * Escanea las canciones del dispositivo.
@@ -69,9 +82,15 @@ class MusicRepository(context: Context) {
 
     fun setSortOrder(order: SortOrder) {
         _sortOrder.value = order
+        prefs.edit { putString(KEY_SORT_ORDER, order.name) }
     }
 
     fun getSortOrder(): SortOrder = _sortOrder.value
+
+    companion object {
+        private const val PREFS_NAME = "audioclean_prefs"
+        private const val KEY_SORT_ORDER = "sort_order"
+    }
 
     suspend fun toggleFavorite(path: String) {
         val current = metadataDao.getByPath(path)

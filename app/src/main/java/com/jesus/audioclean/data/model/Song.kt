@@ -10,6 +10,8 @@ package com.jesus.audioclean.data.model
  * @param duration Duración en milisegundos
  * @param genre Género (desde MediaStore.Audio.Genres)
  * @param folderPath Ruta del directorio contenedor (para vista por carpetas)
+ * @param dateAdded Fecha en que el archivo se agregó a MediaStore, en
+ *   segundos desde epoch (0 = desconocida; va al final al ordenar por fecha)
  */
 data class Song(
     val id: Long,
@@ -19,7 +21,8 @@ data class Song(
     val album: String,
     val duration: Long,
     val genre: String = "",
-    val folderPath: String = ""
+    val folderPath: String = "",
+    val dateAdded: Long = 0
 ) {
     val displayTitle: String
         get() = title.ifBlank { "Título desconocido" }
