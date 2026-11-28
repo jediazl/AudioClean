@@ -38,6 +38,11 @@ class PlayerViewModel(
     private var fxCollection: Job? = null
     private val pendingCommands = ArrayDeque<(MediaPlayerService) -> Unit>()
 
+    companion object {
+        /** Tope de comandos en espera: si el servicio no conecta, no crece sin límite. */
+        private const val MAX_PENDING_COMMANDS = 20
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val localBinder = binder as? MediaPlayerService.LocalBinder
@@ -161,10 +166,13 @@ class PlayerViewModel(
         }
     }
 
+    fun clearPlaybackError() = dispatch { it.clearPlaybackError() }
+
     private fun dispatch(command: (MediaPlayerService) -> Unit) {
         val connectedService = service
         if (connectedService != null) command(connectedService)
         else {
+            if (pendingCommands.size >= MAX_PENDING_COMMANDS) pendingCommands.removeFirst()
             pendingCommands.addLast(command)
             if (_playerState.value?.currentSong != null) ensureServiceStarted(application)
             else if (!bound) bindService(application)

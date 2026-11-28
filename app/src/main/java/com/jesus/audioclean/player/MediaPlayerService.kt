@@ -22,6 +22,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -149,6 +150,22 @@ class MediaPlayerService : Service() {
                     }
                     else handler.removeCallbacks(positionUpdateRunnable)
                 }
+                override fun onPlayerError(error: PlaybackException) {
+                    val failed = _playerState.value.currentSong
+                    _playerState.value = _playerState.value.copy(
+                        playbackError = "No se pudo reproducir ${failed?.displayTitle ?: "esta canción"}: ${error.message ?: "error de reproducción"}"
+                    )
+                    // Salta al siguiente ítem en vez de quedarse parado en silencio.
+                    val player = exoPlayer
+                    if (player != null && player.nextMediaItemIndex != C.INDEX_UNSET) {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.play()
+                    } else {
+                        player?.pause()
+                    }
+                    updateState()
+                }
             })
             player.addListener(object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -190,7 +207,8 @@ class MediaPlayerService : Service() {
             shuffleMode = _playerState.value.shuffleMode,
             repeatMode = _playerState.value.repeatMode,
             playlist = playlist,
-            currentIndex = currentIndex
+            currentIndex = currentIndex,
+            playbackError = _playerState.value.playbackError
         )
         saveState(force = forceSave)
         val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
@@ -247,10 +265,17 @@ class MediaPlayerService : Service() {
         val songs = restoredQueue.distinctBy { it.path }
         val index = songs.indexOfFirst { it.path == restoredCurrentPath }.coerceAtLeast(0)
         val position = prefs.getLong(KEY_POSITION, 0L)
+        val restoredSong = songs.getOrNull(index)
+        // La posición guardada no puede superar la duración conocida del archivo.
+        val safePosition = if (restoredSong != null && restoredSong.duration > 0) {
+            position.coerceIn(0L, restoredSong.duration)
+        } else {
+            position.coerceAtLeast(0L)
+        }
         val mediaItems = songs.map(::createMediaItem)
         exoPlayer?.setMediaItems(mediaItems, index.coerceIn(0, mediaItems.size - 1), 0)
         exoPlayer?.prepare()
-        exoPlayer?.seekTo(position)
+        exoPlayer?.seekTo(safePosition)
         val shuffleMode = prefs.getBoolean(KEY_SHUFFLE, false)
         val savedRepeatMode = try {
             RepeatMode.valueOf(prefs.getString(KEY_REPEAT, RepeatMode.OFF.name) ?: RepeatMode.OFF.name)
@@ -268,7 +293,7 @@ class MediaPlayerService : Service() {
             playlist = songs,
             currentIndex = index,
             currentSong = songs.getOrNull(index),
-            currentPosition = position,
+            currentPosition = safePosition,
             shuffleMode = shuffleMode,
             repeatMode = repeatMode
         )
@@ -399,7 +424,8 @@ class MediaPlayerService : Service() {
             }
         }.build()
         return MediaItem.Builder()
-            .setUri(Uri.fromFile(File(song.path)))
+            // En Android 10+ la ruta puede ser una URI de contenido (DATA null).
+            .setUri(if (song.path.startsWith("content://")) Uri.parse(song.path) else Uri.fromFile(File(song.path)))
             .setMediaId(song.path)
             .setMediaMetadata(metadata)
             .build()
@@ -445,6 +471,11 @@ class MediaPlayerService : Service() {
         )
         persistQueue(remaining, currentIndex)
         updateState(forceSave = true)
+    }
+
+    /** Limpia el error de reproducción después de mostrarlo en la UI. */
+    fun clearPlaybackError() {
+        _playerState.value = _playerState.value.copy(playbackError = null)
     }
 
     fun playShuffled(songs: List<Song>) {
@@ -650,7 +681,9 @@ class MediaPlayerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
-        if (intent == null && prefs.getBoolean(KEY_WAS_PLAYING, false)) {
+        if (intent == null && prefs.getBoolean(KEY_WAS_PLAYING, false) &&
+            _playerState.value.playlist.isNotEmpty()
+        ) {
             exoPlayer?.play()
         }
         when (intent?.action) {

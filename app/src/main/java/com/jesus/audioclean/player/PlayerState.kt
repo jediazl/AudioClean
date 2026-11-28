@@ -13,7 +13,9 @@ data class PlayerState(
     val shuffleMode: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val playlist: List<Song> = emptyList(),
-    val currentIndex: Int = -1
+    val currentIndex: Int = -1,
+    /** Último error de reproducción, para mostrarlo una vez en la UI. */
+    val playbackError: String? = null
 ) {
     val progress: Float
         get() = if (duration > 0) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f

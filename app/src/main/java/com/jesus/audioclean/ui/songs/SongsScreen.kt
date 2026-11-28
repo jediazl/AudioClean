@@ -2,11 +2,18 @@ package com.jesus.audioclean.ui.songs
 
 import android.Manifest
 import android.app.Activity
-import android.app.RecoverableSecurityException
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +44,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -67,6 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,6 +96,7 @@ import com.jesus.audioclean.player.PlayerViewModel
 import com.jesus.audioclean.ui.player.PlayerSheet
 import com.jesus.audioclean.util.BluetoothHelper
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -208,23 +216,67 @@ fun SongsScreen(
     val multiplePermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
+        val readPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
         val readGranted = results[Manifest.permission.READ_MEDIA_AUDIO] == true ||
-            results[Manifest.permission.READ_EXTERNAL_STORAGE] == true
+            results[Manifest.permission.READ_EXTERNAL_STORAGE] == true ||
+            ContextCompat.checkSelfPermission(context, readPermission) == PackageManager.PERMISSION_GRANTED
         val readRequested = Manifest.permission.READ_MEDIA_AUDIO in results ||
             Manifest.permission.READ_EXTERNAL_STORAGE in results
-        if (readRequested) permissionDenied = !(readGranted == true)
-        if (readGranted == true) songsViewModel.refresh()
+        if (readRequested) permissionDenied = !readGranted
+        // Antes solo se refrescaba si el permiso de lectura venía en `results`:
+        // conceder audio y denegar notificaciones dejaba la biblioteca vacía.
+        if (readGranted) songsViewModel.refresh()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && results[Manifest.permission.BLUETOOTH_CONNECT] == true) {
             isBluetoothConnected = BluetoothHelper.isBluetoothAudioConnected(context)
         }
     }
 
+    // Comprueba Bluetooth al entrar y cuando cambia la conexión, sin
+    // preguntar cada 3 segundos durante toda la sesión.
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                isBluetoothConnected = BluetoothHelper.isBluetoothAudioConnected(context)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        // Android 13+ exige indicar si el receptor es exportable o no.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    // Renombrar título: un solo diálogo para todas las pestañas.
+    var renamingSong by remember { mutableStateOf<com.jesus.audioclean.data.model.SongWithMetadata?>(null) }
+    var titleDraft by remember { mutableStateOf("") }
+    val onRenameSong: (com.jesus.audioclean.data.model.SongWithMetadata) -> Unit = { songWithMetadata ->
+        renamingSong = songWithMetadata
+        titleDraft = songWithMetadata.song.displayTitle
+    }
+
+    // Muestra una vez el error de reproducción y lo limpia.
+    val playbackError = playerState?.playbackError
+    LaunchedEffect(playbackError) {
+        if (playbackError != null) {
+            snackbarHostState.showSnackbar(playbackError)
+            playerViewModel.clearPlaybackError()
+        }
+    }
+
     LaunchedEffect(Unit) {
         isBluetoothConnected = BluetoothHelper.isBluetoothAudioConnected(context)
-        while (true) {
-            kotlinx.coroutines.delay(3000)
-            isBluetoothConnected = BluetoothHelper.isBluetoothAudioConnected(context)
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -461,23 +513,47 @@ fun SongsScreen(
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Se necesita permiso para acceder a tu música. Concede el permiso en Ajustes.",
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Se necesita permiso para acceder a tu música.",
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(onClick = {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
+                            }) { Text("Abrir Ajustes") }
+                            TextButton(onClick = {
+                                permissionDenied = false
+                                songsViewModel.refresh()
+                            }) { Text("Reintentar") }
+                        }
                     }
                 }
                 songsUiState.error != null -> {
+                    val errorText = songsUiState.error
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = songsUiState.error!!,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = errorText ?: "Error al cargar canciones",
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(onClick = { songsViewModel.refresh() }) { Text("Reintentar") }
+                        }
                     }
                 }
                 else -> {
@@ -499,6 +575,7 @@ fun SongsScreen(
                                     songsViewModel = songsViewModel,
                                     playerViewModel = playerViewModel,
                                     onDeleteSong = requestSongDeletion,
+                                    onRenameSong = onRenameSong,
                                     onRefresh = if (songsUiState.songs.isEmpty()) ({ songsViewModel.refresh() }) else null,
                                     currentPath = currentPath,
                                     isPlaying = isPlaying,
@@ -517,11 +594,13 @@ fun SongsScreen(
                                 1 -> GenresContent(
                                     songsViewModel = songsViewModel,
                                     songs = songsUiState.songs,
+                                    searchQuery = searchQuery,
                                     selectedGenreName = selectedGenreName,
                                     onSelectGenre = { selectedGenreName = it },
                                     onBack = { selectedGenreName = null },
                                     onSaveGenre = songsViewModel::updateSongGenre,
                                     onDeleteSong = requestSongDeletion,
+                                    onRenameSong = onRenameSong,
                                     currentPath = currentPath,
                                     isPlaying = isPlaying,
                                     playerViewModel = playerViewModel,
@@ -529,12 +608,14 @@ fun SongsScreen(
                                 )
                                 2 -> FoldersContent(
                                     folders = songsUiState.folders,
+                                    searchQuery = searchQuery,
                                     selectedFolder = selectedFolder,
                                     onSelectFolder = { selectedFolder = it },
                                     onBack = { selectedFolder = null },
                                     songsViewModel = songsViewModel,
                                     playerViewModel = playerViewModel,
                                     onDeleteSong = requestSongDeletion,
+                                    onRenameSong = onRenameSong,
                                     currentPath = currentPath,
                                     isPlaying = isPlaying,
                                     modifier = Modifier.fillMaxSize()
@@ -544,6 +625,7 @@ fun SongsScreen(
                                     songsViewModel = songsViewModel,
                                     playerViewModel = playerViewModel,
                                     onDeleteSong = requestSongDeletion,
+                                    onRenameSong = onRenameSong,
                                     onRefresh = null,
                                     currentPath = currentPath,
                                     isPlaying = isPlaying,
@@ -561,6 +643,7 @@ fun SongsScreen(
                                     songsViewModel = songsViewModel,
                                     playerViewModel = playerViewModel,
                                     onDeleteSong = requestSongDeletion,
+                                    onRenameSong = onRenameSong,
                                     currentPath = currentPath,
                                     isPlaying = isPlaying,
                                     modifier = Modifier.fillMaxSize()
@@ -584,19 +667,50 @@ fun SongsScreen(
     val currentSongMetadata = playerState?.currentSong?.path?.let { path ->
         songsUiState.songs.firstOrNull { it.song.path == path }
     }
-    if (showPlayerSheet && playerState?.currentSong != null) {
+    val currentPlayerState = playerState
+    if (showPlayerSheet && currentPlayerState?.currentSong != null) {
         PlayerSheet(
-            playerState = playerState!!,
+            playerState = currentPlayerState,
             isFavorite = currentSongMetadata?.isFavorite == true,
             onDismiss = { showPlayerSheet = false },
-            onFavoriteClick = { playerState?.currentSong?.path?.let(songsViewModel::toggleFavorite) },
+            onFavoriteClick = { currentPlayerState.currentSong?.path?.let(songsViewModel::toggleFavorite) },
             onPlayPause = { playerViewModel.togglePlayPause() },
             onPrevious = { playerViewModel.playPrevious() },
             onNext = { playerViewModel.playNext() },
             onSeek = { playerViewModel.seekTo(it) },
-            onShuffleClick = { playerViewModel.setShuffleMode(!playerState!!.shuffleMode) },
+            onShuffleClick = { playerViewModel.setShuffleMode(!currentPlayerState.shuffleMode) },
             onRepeatClick = { playerViewModel.cycleRepeatMode() },
             onAudioFxClick = { showAudioFxDialog = true }
+        )
+    }
+    renamingSong?.let { songToRename ->
+        AlertDialog(
+            onDismissRequest = { renamingSong = null },
+            title = { Text("Renombrar título") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Solo cambia el título dentro de AudioClean. El archivo del dispositivo no se modifica.")
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { titleDraft = it },
+                        label = { Text("Título") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    songsViewModel.updateSongTitle(songToRename.song.path, titleDraft)
+                    renamingSong = null
+                }) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    // Vacío = restablecer el título original del archivo.
+                    songsViewModel.updateSongTitle(songToRename.song.path, "")
+                    renamingSong = null
+                }) { Text("Restablecer") }
+            }
         )
     }
     if (showAudioFxDialog) {
@@ -660,6 +774,7 @@ private fun PistasContent(
     songsViewModel: SongsViewModel,
     playerViewModel: PlayerViewModel,
     onDeleteSong: (Song) -> Unit,
+    onRenameSong: (com.jesus.audioclean.data.model.SongWithMetadata) -> Unit,
     onRefresh: (() -> Unit)?,
     emptyTitle: String,
     emptySubtitle: String,
@@ -667,7 +782,8 @@ private fun PistasContent(
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val allSongs = songsViewModel.uiState.collectAsState().value.songs.map { it.song }
+    // La cola es la lista visible (filtrada/búsqueda/favoritos), no toda la biblioteca.
+    val visibleSongs = filteredSongs.map { it.song }
     if (filteredSongs.isEmpty()) {
         EmptyLibraryState(
             title = emptyTitle,
@@ -688,9 +804,10 @@ private fun PistasContent(
                 SongItem(
                     songWithMetadata = songWithMetadata,
                     onClick = {
-                        playerViewModel.play(songWithMetadata.song, allSongs)
+                        playerViewModel.play(songWithMetadata.song, visibleSongs)
                     },
                     onFavoriteClick = { songsViewModel.toggleFavorite(songWithMetadata) },
+                    onTitleEditClick = { onRenameSong(songWithMetadata) },
                     onDeleteClick = { onDeleteSong(songWithMetadata.song) },
                     isCurrentSong = isCurrent,
                     isPlaying = isCurrent && isPlaying
@@ -754,6 +871,7 @@ private fun MostPlayedContent(
     songsViewModel: SongsViewModel,
     playerViewModel: PlayerViewModel,
     onDeleteSong: (Song) -> Unit,
+    onRenameSong: (com.jesus.audioclean.data.model.SongWithMetadata) -> Unit,
     currentPath: String? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier
@@ -762,16 +880,16 @@ private fun MostPlayedContent(
         songs.asSequence()
             .filter { it.playCount > 0 }
             .sortedWith(compareByDescending<com.jesus.audioclean.data.model.SongWithMetadata> { it.playCount }
-                .thenBy { it.song.displayTitle.lowercase() })
+                .thenBy { it.song.displayTitle.lowercase(Locale.ROOT) })
             .toList()
     }
-    val query = searchQuery.trim().lowercase()
+    val query = searchQuery.trim().lowercase(Locale.ROOT)
     val visibleSongs = remember(rankedSongs, query) {
             rankedSongs.filter {
-                query.isBlank() || it.song.displayTitle.lowercase().contains(query) ||
-                it.song.displayArtist.lowercase().contains(query) ||
-                it.song.displayAlbum.lowercase().contains(query) ||
-                it.song.displayGenre.lowercase().contains(query)
+                query.isBlank() || it.song.displayTitle.lowercase(Locale.ROOT).contains(query) ||
+                it.song.displayArtist.lowercase(Locale.ROOT).contains(query) ||
+                it.song.displayAlbum.lowercase(Locale.ROOT).contains(query) ||
+                it.song.displayGenre.lowercase(Locale.ROOT).contains(query)
         }
     }
     val rankByPath = remember(rankedSongs) {
@@ -798,8 +916,9 @@ private fun MostPlayedContent(
                 val isCurrent = songWithMetadata.song.path == currentPath
                 SongItem(
                     songWithMetadata = songWithMetadata,
-                    onClick = { playerViewModel.play(songWithMetadata.song, rankedSongs.map { it.song }) },
+                    onClick = { playerViewModel.play(songWithMetadata.song, visibleSongs.map { it.song }) },
                     onFavoriteClick = { songsViewModel.toggleFavorite(songWithMetadata) },
+                    onTitleEditClick = { onRenameSong(songWithMetadata) },
                     showPlayCount = true,
                     rank = rankByPath[songWithMetadata.song.path],
                     onDeleteClick = { onDeleteSong(songWithMetadata.song) },
@@ -815,21 +934,32 @@ private fun MostPlayedContent(
 private fun GenresContent(
     songsViewModel: SongsViewModel,
     songs: List<com.jesus.audioclean.data.model.SongWithMetadata>,
+    searchQuery: String,
     selectedGenreName: String?,
     onSelectGenre: (String?) -> Unit,
     onBack: () -> Unit,
     onSaveGenre: (String, String) -> Unit,
     onDeleteSong: (Song) -> Unit,
+    onRenameSong: (com.jesus.audioclean.data.model.SongWithMetadata) -> Unit,
     playerViewModel: PlayerViewModel,
     currentPath: String? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val genres = remember(songs) {
-        countSongsByGenre(songs.map { it.song })
+    val query = searchQuery.trim().lowercase(Locale.ROOT)
+    fun matchesQuery(song: com.jesus.audioclean.data.model.SongWithMetadata): Boolean {
+        if (query.isBlank()) return true
+        return song.song.displayTitle.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayArtist.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayAlbum.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayGenre.lowercase(Locale.ROOT).contains(query)
     }
-    val genreSongs = remember(songs, selectedGenreName) {
-        songs.filter { it.song.displayGenre.trim().equals(selectedGenreName?.trim(), ignoreCase = true) }
+    val visibleSongs = remember(songs, query) { songs.filter(::matchesQuery) }
+    val genres = remember(visibleSongs) {
+        countSongsByGenre(visibleSongs.map { it.song })
+    }
+    val genreSongs = remember(visibleSongs, selectedGenreName) {
+        visibleSongs.filter { it.song.displayGenre.trim().equals(selectedGenreName?.trim(), ignoreCase = true) }
     }
     var editingSong by remember { mutableStateOf<com.jesus.audioclean.data.model.SongWithMetadata?>(null) }
     var genreDraft by remember { mutableStateOf("") }
@@ -877,6 +1007,7 @@ private fun GenresContent(
                             playerViewModel.play(swm.song, genreSongs.map { it.song })
                         },
                         onFavoriteClick = { songsViewModel.toggleFavorite(swm) },
+                        onTitleEditClick = { onRenameSong(swm) },
                         onGenreEditClick = {
                             editingSong = swm
                             genreDraft = swm.song.genre
@@ -969,16 +1100,34 @@ private fun GenresContent(
 @Composable
 private fun FoldersContent(
     folders: List<FolderWithSongs>,
+    searchQuery: String,
     selectedFolder: FolderWithSongs?,
     onSelectFolder: (FolderWithSongs?) -> Unit,
     onBack: () -> Unit,
     songsViewModel: SongsViewModel,
     playerViewModel: PlayerViewModel,
     onDeleteSong: (Song) -> Unit,
+    onRenameSong: (com.jesus.audioclean.data.model.SongWithMetadata) -> Unit,
     currentPath: String? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val query = searchQuery.trim().lowercase(Locale.ROOT)
+    fun matchesQuery(song: com.jesus.audioclean.data.model.SongWithMetadata): Boolean {
+        if (query.isBlank()) return true
+        return song.song.displayTitle.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayArtist.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayAlbum.lowercase(Locale.ROOT).contains(query) ||
+            song.song.displayGenre.lowercase(Locale.ROOT).contains(query)
+    }
+    val visibleFolders = remember(folders, query) {
+        if (query.isBlank()) folders
+        else folders.map { folder -> folder.copy(songs = folder.songs.filter(::matchesQuery)) }
+            .filter { it.songs.isNotEmpty() }
+    }
+    val visibleSelectedSongs = remember(selectedFolder, query) {
+        selectedFolder?.songs?.filter(::matchesQuery) ?: emptyList()
+    }
     if (selectedFolder != null) {
         Column(modifier = modifier) {
             Row(
@@ -996,12 +1145,12 @@ private fun FoldersContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            val allSongs = selectedFolder.songs.map { it.song }
+            val allSongs = visibleSelectedSongs.map { it.song }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
-                items(selectedFolder.songs, key = { it.song.path }) { swm ->
+                items(visibleSelectedSongs, key = { it.song.path }) { swm ->
                     val isCurrent = swm.song.path == currentPath
                     SongItem(
                         songWithMetadata = swm,
@@ -1009,6 +1158,7 @@ private fun FoldersContent(
                             playerViewModel.play(swm.song, allSongs)
                         },
                         onFavoriteClick = { songsViewModel.toggleFavorite(swm) },
+                        onTitleEditClick = { onRenameSong(swm) },
                         onDeleteClick = { onDeleteSong(swm.song) },
                         isCurrentSong = isCurrent,
                         isPlaying = isCurrent && isPlaying
@@ -1021,7 +1171,7 @@ private fun FoldersContent(
             modifier = modifier,
             contentPadding = PaddingValues(bottom = 80.dp)
         ) {
-            items(folders, key = { it.folderPath }) { folder ->
+            items(visibleFolders, key = { it.folderPath }) { folder ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1050,10 +1200,6 @@ private fun FoldersContent(
         }
     }
 }
-
-@RequiresApi(Build.VERSION_CODES.Q)
-private fun recoverableDeleteIntentSender(exception: RecoverableSecurityException): android.content.IntentSender =
-    exception.userAction.actionIntent.intentSender
 
 @RequiresApi(Build.VERSION_CODES.Q)
 private fun recoverableDeleteIntentSenderByReflection(exception: Exception): android.content.IntentSender? = try {

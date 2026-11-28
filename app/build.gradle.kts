@@ -65,11 +65,11 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     // Media3 (ExoPlayer) y Media (NotificationCompat.MediaStyle)
+    // Nota: media3-ui y media3-datasource no se declaran: ningún código
+    // las importa y ExoPlayer ya trae lo que necesita de forma transitiva.
     implementation(libs.androidx.media)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.ui)
-    implementation(libs.androidx.media3.datasource)
 
     // Navigation
     implementation(libs.androidx.navigation.compose)

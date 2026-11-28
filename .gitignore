@@ -12,5 +12,6 @@
 # Machine-specific Android SDK path
 **/local.properties
 
-# Older duplicate project snapshots nested inside this checkout
-/AudioClean/
+# Claves de firma: nunca se suben al repositorio
+*.keystore
+*.jks

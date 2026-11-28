@@ -22,7 +22,4 @@ val OnPrimaryContainerViolet = Color(0xFFEDE4FF)
 val SecondaryTeal = Color(0xFF3BE4C6)
 val TertiaryPink = Color(0xFFFF6A9A)
 
-val GlassOverlay = Color(0x331C2230)
-val GlassBorder = Color(0x26FFFFFF)
-val GlassCardBackground = Color(0x99171C28)
 val ActiveTrackHighlight = Color(0x26A875FF)

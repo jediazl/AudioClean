@@ -75,6 +75,7 @@ import com.jesus.audioclean.ui.components.DefaultArtwork
 import com.jesus.audioclean.ui.components.AnimatedEqualizerBars
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 import androidx.compose.material.icons.filled.Tune
 
@@ -404,5 +405,5 @@ private fun SongDetails(song: Song) {
 
 private fun formatTime(positionMs: Long): String {
     val totalSeconds = (positionMs.coerceAtLeast(0) / 1_000).toInt()
-    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+    return "%d:%02d".format(Locale.US, totalSeconds / 60, totalSeconds % 60)
 }

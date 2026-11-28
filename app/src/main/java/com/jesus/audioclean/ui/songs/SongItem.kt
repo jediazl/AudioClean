@@ -56,6 +56,7 @@ fun SongItem(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onGenreEditClick: (() -> Unit)? = null,
+    onTitleEditClick: (() -> Unit)? = null,
     onDeleteClick: (() -> Unit)? = null,
     isCurrentSong: Boolean = false,
     isPlaying: Boolean = false,
@@ -189,7 +190,7 @@ fun SongItem(
                     tint = if (songWithMetadata.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (onGenreEditClick != null || onDeleteClick != null) {
+            if (onGenreEditClick != null || onTitleEditClick != null || onDeleteClick != null) {
                 Box {
                     IconButton(onClick = { actionsExpanded = true }) {
                         Icon(
@@ -202,6 +203,16 @@ fun SongItem(
                         expanded = actionsExpanded,
                         onDismissRequest = { actionsExpanded = false }
                     ) {
+                        onTitleEditClick?.let { editTitle ->
+                            DropdownMenuItem(
+                                text = { Text("Renombrar título") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = {
+                                    actionsExpanded = false
+                                    editTitle()
+                                }
+                            )
+                        }
                         onGenreEditClick?.let { editGenre ->
                             DropdownMenuItem(
                                 text = { Text("Cambiar género") },

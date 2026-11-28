@@ -25,7 +25,7 @@ fun AudioCleanNavHost(
     playerViewModel: PlayerViewModel
 ) {
     val songsViewModel = remember { SongsViewModel(application) }
-    val splashViewModel = remember { SplashViewModel(application) }
+    val splashViewModel = remember { SplashViewModel() }
 
     NavHost(
         navController = navController,

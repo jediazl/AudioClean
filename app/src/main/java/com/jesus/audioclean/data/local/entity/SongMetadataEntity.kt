@@ -18,5 +18,8 @@ data class SongMetadataEntity(
     val isFavorite: Boolean = false,
     val playCount: Int = 0,
     /** Nullable means “use the genre read from the audio file”; blank means explicitly unassigned. */
-    val genreOverride: String? = null
+    val genreOverride: String? = null,
+    /** Título personalizado (solo metadato local, no reescribe el archivo).
+     *  Nullable means “use the title read from the audio file”. */
+    val titleOverride: String? = null
 )

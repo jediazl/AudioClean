@@ -2,7 +2,6 @@ package com.jesus.audioclean.ui.splash
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jesus.audioclean.AudioCleanApplication
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,9 +12,7 @@ import kotlinx.coroutines.launch
  * ViewModel para la pantalla de splash.
  * Controla la duración y transición a la pantalla principal.
  */
-class SplashViewModel(
-    private val application: AudioCleanApplication
-) : ViewModel() {
+class SplashViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(SplashUiState())
     val uiState: StateFlow<SplashUiState> = _uiState.asStateFlow()

@@ -1,5 +1,6 @@
 package com.jesus.audioclean.data.scanner
 
+import android.content.ContentUris
 import android.content.Context
 import android.os.Build
 import android.provider.MediaStore
@@ -7,16 +8,30 @@ import com.jesus.audioclean.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 /**
  * Escanea el almacenamiento del dispositivo en busca de archivos de audio.
  * Incluye género (vía MediaStore.Audio.Genres) y ruta de carpeta.
+ *
+ * Nota: la columna DATA está deprecada desde API 29 y puede ser null.
+ * Se sigue leyendo cuando existe (muchos dispositivos la devuelven),
+ * pero si es null se usa la URI de contenido `content://media/.../<id>`
+ * como identificador estable, así ninguna canción se pierde.
  */
 class MusicScanner(
     private val context: Context
 ) {
     companion object {
-        private val SUPPORTED_EXTENSIONS = setOf("mp3", "wav", "ogg", "m4a", "flac")
+        private val SUPPORTED_EXTENSIONS = setOf(
+            "mp3", "wav", "ogg", "m4a", "flac", "aac", "opus", "mka"
+        )
+
+        /** Comprueba la extensión a partir del nombre de archivo (no de la ruta). */
+        fun isSupportedFormat(fileName: String): Boolean {
+            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return ext in SUPPORTED_EXTENSIONS
+        }
     }
 
     /**
@@ -49,26 +64,37 @@ class MusicScanner(
             sortOrder
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val displayNameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+            val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val relativePathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
             } else -1
 
             while (cursor.moveToNext()) {
-                val path = cursor.getString(dataColumn) ?: continue
-                if (!isSupportedFormat(path)) continue
-
                 val id = cursor.getLong(idColumn)
-                val title = cursor.getString(titleColumn) ?: File(path).nameWithoutExtension
+                val displayName = cursor.getString(displayNameColumn) ?: ""
+                if (!isSupportedFormat(displayName)) continue
+
+                // DATA puede ser null en Android 10+: usar la URI de contenido.
+                val dataPath = if (dataColumn >= 0) cursor.getString(dataColumn) else null
+                val path = dataPath?.takeIf { it.isNotBlank() }
+                    ?: ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+                    ).toString()
+                val isContentUri = path.startsWith("content://")
+                val title = cursor.getString(titleColumn)?.takeIf { it.isNotBlank() }
+                    ?: displayName.substringBeforeLast('.').takeIf { it.isNotBlank() }
+                    ?: if (isContentUri) "Título desconocido" else File(path).nameWithoutExtension
                 val artist = cursor.getString(artistColumn) ?: ""
                 val album = cursor.getString(albumColumn) ?: ""
                 val duration = cursor.getLong(durationColumn).coerceAtLeast(0L)
                 val folderPath = if (relativePathColumn >= 0) {
-                    cursor.getString(relativePathColumn)?.trimEnd('/') ?: File(path).parent ?: ""
+                    cursor.getString(relativePathColumn)?.trimEnd('/')?.takeIf { it.isNotBlank() }
+                        ?: if (isContentUri) "" else File(path).parent ?: ""
                 } else {
                     File(path).parent ?: ""
                 }
@@ -94,8 +120,13 @@ class MusicScanner(
 
     /**
      * Rellena el género de cada canción consultando MediaStore.Audio.Genres.
+     * La API pública de MediaStore no permite traer todos los géneros con
+     * sus miembros en una sola consulta, así que se hace una consulta por
+     * género, pero solo si hay canciones y asignando con un mapa id→índice
+     * (antes se calculaba y no se usaba).
      */
     private fun loadGenresForSongs(songs: MutableList<Song>) {
+        if (songs.isEmpty()) return
         val idToIndex = songs.mapIndexed { index, song -> song.id to index }.toMap()
         val genreByAudioId = mutableMapOf<Long, String>()
         try {
@@ -126,16 +157,11 @@ class MusicScanner(
                 }
             }
         } catch (_: Exception) { /* Genres no disponibles en todos los dispositivos */ }
-        for (i in songs.indices) {
-            val genre = genreByAudioId[songs[i].id] ?: ""
+        for ((audioId, genre) in genreByAudioId) {
+            val index = idToIndex[audioId] ?: continue
             if (genre.isNotEmpty()) {
-                songs[i] = songs[i].copy(genre = genre)
+                songs[index] = songs[index].copy(genre = genre)
             }
         }
-    }
-
-    private fun isSupportedFormat(path: String): Boolean {
-        val ext = path.substringAfterLast('.', "").lowercase()
-        return ext in SUPPORTED_EXTENSIONS
     }
 }
