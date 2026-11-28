@@ -1,0 +1,16 @@
+# Android Studio and Gradle state
+**/.gradle/
+**/.idea/
+**/.kotlin/
+**/build/
+**/captures/
+**/.externalNativeBuild/
+**/.cxx/
+*.iml
+.DS_Store
+
+# Machine-specific Android SDK path
+**/local.properties
+
+# Older duplicate project snapshots nested inside this checkout
+/AudioClean/
