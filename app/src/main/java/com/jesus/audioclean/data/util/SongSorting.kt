@@ -21,7 +21,7 @@ object SongSorting {
         order: SortOrder
     ): List<SongWithMetadata> = when (order) {
         SortOrder.TITLE_ASC -> songs.sortedWith(
-            compareBy { it.song.displayTitle.lowercase(Locale.ROOT) }
+            compareBy<SongWithMetadata> { it.song.displayTitle.lowercase(Locale.ROOT) }
                 .thenBy { it.song.displayArtist.lowercase(Locale.ROOT) }
         )
         SortOrder.TITLE_DESC -> songs.sortedWith(
@@ -29,11 +29,11 @@ object SongSorting {
                 .thenBy { it.song.displayArtist.lowercase(Locale.ROOT) }
         )
         SortOrder.ARTIST_ASC -> songs.sortedWith(
-            compareBy { it.song.displayArtist.lowercase(Locale.ROOT) }
+            compareBy<SongWithMetadata> { it.song.displayArtist.lowercase(Locale.ROOT) }
                 .thenBy { it.song.displayTitle.lowercase(Locale.ROOT) }
         )
         SortOrder.ALBUM_ASC -> songs.sortedWith(
-            compareBy { it.song.displayAlbum.lowercase(Locale.ROOT) }
+            compareBy<SongWithMetadata> { it.song.displayAlbum.lowercase(Locale.ROOT) }
                 .thenBy { it.song.displayTitle.lowercase(Locale.ROOT) }
         )
         SortOrder.DATE_ADDED_DESC -> songs.sortedWith(
