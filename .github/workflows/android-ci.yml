@@ -24,16 +24,16 @@ jobs:
 
     steps:
       - name: Descargar el código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "17"
           distribution: temurin
 
       - name: Configurar Gradle (caché)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Dar permisos de ejecución a gradlew
         run: chmod +x gradlew
@@ -49,7 +49,7 @@ jobs:
 
       - name: Publicar resultados de las pruebas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: resultados-pruebas
           path: app/build/test-results/testDebugUnitTest/
@@ -58,7 +58,7 @@ jobs:
 
       - name: Publicar reporte de lint
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-lint
           path: |
@@ -69,7 +69,7 @@ jobs:
 
       - name: Subir APK de debug
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: audioclean-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
