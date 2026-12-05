@@ -14,7 +14,6 @@ Todos los cambios relevantes de AudioClean se documentan aquí. El formato sigue
   (`RELEASE_KEYSTORE_PATH`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
   `RELEASE_KEY_PASSWORD`).
 - Workflow de release: una etiqueta `v*` compila el APK y crea la release.
-- Workflow de envío del grafo de dependencias a GitHub.
 - Dependabot para Gradle y GitHub Actions.
 - Plantillas de issues (error y mejora) y de pull request.
 - Guía de contribución, changelog y reglas de editor (`.editorconfig`).
