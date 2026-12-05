@@ -1,0 +1,59 @@
+name: Reportar un error
+description: Algo no funciona como debería en AudioClean
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por tomarte el tiempo de reportar. Cuanto más concreto sea el
+        reporte, más rápido se puede reproducir y corregir.
+  - type: textarea
+    id: description
+    attributes:
+      label: ¿Qué pasa?
+      description: Describe el comportamiento actual y el que esperabas.
+      placeholder: Al pulsar "Siguiente" con la última canción y "Repetir todo" activo, la reproducción se detiene...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Abrir la app
+        2. Reproducir la última canción de una lista
+        3. Activar "Repetir todo"
+        4. Pulsar "Siguiente"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Dispositivo y versión de Android
+      placeholder: "Pixel 6, Android 14"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de AudioClean
+      description: Se ve en Ajustes > Aplicaciones > AudioClean, o en el nombre del APK.
+      placeholder: "1.0.0 (debug)"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs o capturas
+      description: Si puedes, adjunta `adb logcat` filtrado por `com.jesus.audioclean` o una captura de pantalla.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Comprobaciones
+      options:
+        - label: Busqué en los issues existentes y no encontré uno igual.
+          required: true

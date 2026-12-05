@@ -7,27 +7,91 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Permisos mínimos: el workflow solo lee el código.
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama, cancela la ejecución anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
+    name: Compilar, probar y analizar
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up JDK 17
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: "17"
           distribution: temurin
-          cache: gradle
-      - name: Grant execute permission for gradlew
+
+      - name: Configurar Gradle (caché)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Dar permisos de ejecución a gradlew
         run: chmod +x gradlew
-      - name: Build debug APK
+
+      - name: Compilar APK de debug
         run: ./gradlew assembleDebug --stacktrace
-      - name: Run unit tests
+
+      - name: Ejecutar pruebas unitarias
         run: ./gradlew testDebugUnitTest --stacktrace
-      - name: Upload debug APK
+
+      - name: Analizar con Android Lint
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Publicar resultados de las pruebas
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          name: resultados-pruebas
+          path: app/build/test-results/testDebugUnitTest/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Publicar reporte de lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-lint
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Subir APK de debug
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audioclean-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Resumen de la ejecución
+        if: always()
+        run: |
+          {
+            echo "### AudioClean CI"
+            echo ""
+            echo "| Dato | Valor |"
+            echo "|------|-------|"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Rama | \`${GITHUB_REF_NAME}\` |"
+            if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+              SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk | cut -f1)
+              echo "| APK debug | ${SIZE} |"
+            fi
+            if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+              TESTS=$(grep -h -o 'tests="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | grep -o '[0-9]*' | paste -sd+ | bc)
+              FAILURES=$(grep -h -o 'failures="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | grep -o '[0-9]*' | paste -sd+ | bc)
+              echo "| Pruebas | ${TESTS} (${FAILURES} fallos) |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

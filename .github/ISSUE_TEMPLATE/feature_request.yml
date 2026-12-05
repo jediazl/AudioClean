@@ -1,0 +1,40 @@
+name: Proponer una mejora
+description: Ideas para nuevas funciones o mejoras de AudioClean
+title: "[Mejora]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AudioClean prioriza lo local y lo simple: sin cuentas, sin red y sin
+        nube. Tenlo en cuenta al proponer una idea.
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve?
+      description: Describe la necesidad o la molestia actual, no solo la solución.
+      placeholder: Me gustaría poder buscar por carpeta cuando la biblioteca es grande...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: ¿Cómo te imaginas la función en la interfaz?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas que consideraste
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Comprobaciones
+      options:
+        - label: La propuesta funciona sin conexión a internet y sin cuentas.
+          required: true
+        - label: Revisé la lista de tareas pendientes del README.
+          required: false

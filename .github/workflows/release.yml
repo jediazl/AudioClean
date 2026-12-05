@@ -1,0 +1,80 @@
+name: Release
+
+# Publica un APK firmado (o sin firmar si no hay secretos) al crear una
+# etiqueta como v1.0.0. Antes de usarlo, configura estos secretos del repo:
+#   RELEASE_KEYSTORE_BASE64     -> keystore .jks codificado en base64
+#   RELEASE_KEYSTORE_PASSWORD   -> contraseña del keystore
+#   RELEASE_KEY_ALIAS           -> alias de la clave
+#   RELEASE_KEY_PASSWORD        -> contraseña de la clave
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Compilar y publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Configurar Gradle (caché)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Dar permisos de ejecución a gradlew
+        run: chmod +x gradlew
+
+      - name: Configurar firma (opcional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "RELEASE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "RELEASE_KEY_ALIAS=$KEY_ALIAS"
+              echo "RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "::notice::Firma de release configurada."
+          else
+            echo "::notice::No hay secretos de firma; el APK se publicará sin firmar."
+          fi
+
+      - name: Compilar APK de release
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Renombrar el APK
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No se generó ningún APK de release."
+            exit 1
+          fi
+          cp "$APK" "AudioClean-${GITHUB_REF_NAME}.apk"
+          echo "APK_NAME=AudioClean-${GITHUB_REF_NAME}.apk" >> "$GITHUB_ENV"
+
+      - name: Crear la release en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK_NAME" \
+            --title "AudioClean $GITHUB_REF_NAME" \
+            --generate-notes
