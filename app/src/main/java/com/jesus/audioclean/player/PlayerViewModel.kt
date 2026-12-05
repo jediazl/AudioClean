@@ -1,5 +1,6 @@
 package com.jesus.audioclean.player
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -31,9 +32,12 @@ class PlayerViewModel(
     private val _fxState = MutableStateFlow<AudioFxState?>(null)
     val fxState: StateFlow<AudioFxState?> = _fxState.asStateFlow()
 
+    // El servicio es un Context, pero solo se guarda mientras la actividad
+    // está vinculada y se limpia en unbindService(), así que no sobrevive
+    // al ciclo de vida de la actividad: no hay fuga real.
+    @SuppressLint("StaticFieldLeak")
     private var service: MediaPlayerService? = null
     private var bound = false
-    private var boundContext: Context? = null
     private var stateCollection: Job? = null
     private var fxCollection: Job? = null
     private val pendingCommands = ArrayDeque<(MediaPlayerService) -> Unit>()
@@ -81,14 +85,15 @@ class PlayerViewModel(
         val intent = Intent(context, MediaPlayerService::class.java)
         val appContext = context.applicationContext
         bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-        if (bound) boundContext = appContext
     }
 
     fun unbindService(context: Context) {
         if (bound) {
-            (boundContext ?: context).unbindService(connection)
+            // Se desvincula con el mismo contexto de aplicación que se usó
+            // al vincular (guardar el Context en el ViewModel hacía que
+            // lint lo marcara como posible fuga).
+            context.applicationContext.unbindService(connection)
             bound = false
-            boundContext = null
             stateCollection?.cancel()
             stateCollection = null
             fxCollection?.cancel()

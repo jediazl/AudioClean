@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.AudioClean" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Tema oscuro desde el primer fotograma: la app siempre usa el tema
+         oscuro de Compose, así que el fondo de la ventana debe coincidir. -->
+    <style name="Theme.AudioClean" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

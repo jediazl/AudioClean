@@ -12,7 +12,7 @@ import com.jesus.audioclean.data.local.entity.SongMetadataEntity
 @Database(
     entities = [SongMetadataEntity::class],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun songMetadataDao(): SongMetadataDao

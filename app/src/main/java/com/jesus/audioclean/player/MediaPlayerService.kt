@@ -137,36 +137,37 @@ class MediaPlayerService : Service() {
                         }
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) {
-                        lastCountedSongPath = null
+                        if (playbackState == Player.STATE_ENDED) {
+                            lastCountedSongPath = null
+                            updateState(forceSave = true)
+                        }
+                    }
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
                         updateState(forceSave = true)
+                        if (isPlaying) {
+                            countCurrentSongIfPlaying()
+                            handler.post(positionUpdateRunnable)
+                        } else {
+                            handler.removeCallbacks(positionUpdateRunnable)
+                        }
                     }
-                }
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    updateState(forceSave = true)
-                    if (isPlaying) {
-                        countCurrentSongIfPlaying()
-                        handler.post(positionUpdateRunnable)
+                    override fun onPlayerError(error: PlaybackException) {
+                        val failed = _playerState.value.currentSong
+                        _playerState.value = _playerState.value.copy(
+                            playbackError = "No se pudo reproducir ${failed?.displayTitle ?: "esta canción"}: ${error.message ?: "error de reproducción"}"
+                        )
+                        // Salta al siguiente ítem en vez de quedarse parado en silencio.
+                        val player = exoPlayer
+                        if (player != null && player.nextMediaItemIndex != C.INDEX_UNSET) {
+                            player.seekToNextMediaItem()
+                            player.prepare()
+                            player.play()
+                        } else {
+                            player?.pause()
+                        }
+                        updateState()
                     }
-                    else handler.removeCallbacks(positionUpdateRunnable)
-                }
-                override fun onPlayerError(error: PlaybackException) {
-                    val failed = _playerState.value.currentSong
-                    _playerState.value = _playerState.value.copy(
-                        playbackError = "No se pudo reproducir ${failed?.displayTitle ?: "esta canción"}: ${error.message ?: "error de reproducción"}"
-                    )
-                    // Salta al siguiente ítem en vez de quedarse parado en silencio.
-                    val player = exoPlayer
-                    if (player != null && player.nextMediaItemIndex != C.INDEX_UNSET) {
-                        player.seekToNextMediaItem()
-                        player.prepare()
-                        player.play()
-                    } else {
-                        player?.pause()
-                    }
-                    updateState()
-                }
-            })
+                })
             player.addListener(object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     loudnessNormalizer.resetTrackGain()
@@ -567,11 +568,7 @@ class MediaPlayerService : Service() {
     }
 
     fun cycleRepeatMode(): RepeatMode {
-        val next = when (_playerState.value.repeatMode) {
-            RepeatMode.OFF -> RepeatMode.ALL
-            RepeatMode.ALL -> RepeatMode.ONE
-            RepeatMode.ONE -> RepeatMode.OFF
-        }
+        val next = _playerState.value.repeatMode.next()
         setRepeatMode(next)
         return next
     }

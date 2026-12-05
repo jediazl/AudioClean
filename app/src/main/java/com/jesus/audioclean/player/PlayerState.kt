@@ -21,9 +21,14 @@ data class PlayerState(
         get() = if (duration > 0) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     val hasNext: Boolean
-        get() = when (repeatMode) {
-            RepeatMode.ONE -> true
-            else -> playlist.isNotEmpty() && (currentIndex < playlist.lastIndex || shuffleMode)
+        get() = when {
+            repeatMode == RepeatMode.ONE -> true
+            playlist.isEmpty() -> false
+            shuffleMode -> true
+            currentIndex < playlist.lastIndex -> true
+            // Con "repetir todo" la última pista vuelve a enlazar con la primera.
+            repeatMode == RepeatMode.ALL -> true
+            else -> false
         }
 
     val hasPrevious: Boolean
@@ -34,5 +39,12 @@ data class PlayerState(
 enum class RepeatMode {
     OFF,
     ONE,
-    ALL
+    ALL;
+
+    /** Siguiente modo del botón de repetición: apagado → todo → una → apagado. */
+    fun next(): RepeatMode = when (this) {
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
+    }
 }

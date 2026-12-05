@@ -14,21 +14,37 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["appLabel"] = "AudioClean"
+    }
+
+    /**
+     * Firma de release opcional: solo se configura si el entorno define las
+     * credenciales (por ejemplo, los secretos del workflow de GitHub Actions).
+     * Así el repositorio nunca contiene claves y `assembleRelease` sigue
+     * funcionando sin firma en local.
+     */
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_PATH")
+    signingConfigs {
+        if (!releaseKeystore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         debug {
             // Keep the test build installable beside a release build signed with another key.
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "AudioClean"
         }
         release {
             isMinifyEnabled = false
-            manifestPlaceholders["appLabel"] = "AudioClean"
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -45,6 +61,26 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+    lint {
+        // Falla la build ante errores reales de lint; las advertencias quedan
+        // como reporte (HTML/XML) que CI publica como artefacto.
+        abortOnError = true
+        checkReleaseBuilds = false
+        htmlReport = true
+        xmlReport = true
+    }
+}
+
+ksp {
+    // Guarda el historial de esquemas en el repositorio: permite revisar
+    // cada cambio de tabla y escribir tests de migración en el futuro.
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
 }
 
 dependencies {

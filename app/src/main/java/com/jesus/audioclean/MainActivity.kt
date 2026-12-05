@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
         setContent {
-            AudioCleanTheme(darkTheme = true, dynamicColor = false) {
+            AudioCleanTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

@@ -235,9 +235,6 @@ fun SongsScreen(
         // Antes solo se refrescaba si el permiso de lectura venía en `results`:
         // conceder audio y denegar notificaciones dejaba la biblioteca vacía.
         if (readGranted) songsViewModel.refresh()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && results[Manifest.permission.BLUETOOTH_CONNECT] == true) {
-            isBluetoothConnected = BluetoothHelper.isBluetoothAudioConnected(context)
-        }
     }
 
     // Comprueba Bluetooth al entrar y cuando cambia la conexión, sin
@@ -293,19 +290,20 @@ fun SongsScreen(
         val hasRead = ContextCompat.checkSelfPermission(context, readPermission) == PackageManager.PERMISSION_GRANTED
         val hasNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val hasBluetoothConnect = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
         when {
             hasRead && hasNotify -> {
                 permissionDenied = false
                 songsViewModel.refresh()
             }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            // En el arranque solo se piden los permisos imprescindibles para
+            // mostrar la biblioteca y la notificación de reproducción.
+            // BLUETOOTH_CONNECT se solicita únicamente al tocar "Bluetooth":
+            // pedirlo al abrir la app espanta y no aporta nada todavía.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
                 val perms = mutableSetOf<String>()
                 if (!hasRead) perms.add(readPermission)
                 if (!hasNotify) perms.add(Manifest.permission.POST_NOTIFICATIONS)
-                if (!hasBluetoothConnect) perms.add(Manifest.permission.BLUETOOTH_CONNECT)
                 if (perms.isNotEmpty()) {
                     multiplePermissionsLauncher.launch(perms.toTypedArray())
                 } else {
