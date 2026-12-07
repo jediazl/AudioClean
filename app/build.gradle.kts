@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.jesus.audioclean"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.jesus.audioclean"
